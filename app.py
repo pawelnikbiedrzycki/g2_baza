@@ -5,9 +5,9 @@ import magazyn
 st.set_page_config(page_title="System WMS - Zarządzanie Magazynem", layout="centered")
 
 st.title("📦 System WMS - Kontrola Magazynu (Etap 1)")
-st.write("Aplikacja demonstracyjna dla magazynu części samochodowych (dane w pamięci RAM).")
+st.write("Aplikacja demonstracyjna dla magazynu części samochodowych z cenami towarów.")
 
-# Inicjalizacja stanu sesji (wymóg 5)
+# Inicjalizacja stanu sesji
 if "towary" not in st.session_state:
     st.session_state["towary"] = magazyn.generuj_towary(seed=42)
 
@@ -18,16 +18,20 @@ with st.form(key="formularz_operacji"):
     nazwa_towaru = st.text_input("Nazwa towaru:", placeholder="np. Filtry oleju").strip()
     ilosc_towaru = st.number_input("Ilość (sztuki):", min_value=1, value=1, step=1)
     
+    st.write("*Opcjonalne / Wymagane tylko dla nowego towaru przy przyjęciu:*")
+    cena_towaru = st.number_input("Cena jednostkowa (zł):", min_value=0.0, value=0.0, step=0.50, format="%.2f")
+    
     submit_button = st.form_submit_button(label="Zatwierdź")
 
-# Obsługa zdarzenia po zatwierdzeniu formularza
+# Obsługa formularza
 if submit_button:
     if not nazwa_towaru:
         st.error("Nazwa towaru nie może być pusta!")
     else:
         try:
             if typ_operacji == "Przyjęcie":
-                nowy_stan = magazyn.przyjecie(st.session_state["towary"], nazwa_towaru, ilosc_towaru)
+                cena_opt = cena_towaru if cena_towaru > 0 else None
+                nowy_stan = magazyn.przyjecie(st.session_state["towary"], nazwa_towaru, ilosc_towaru, cena_opt)
                 st.session_state["towary"] = nowy_stan
                 st.success(f"Pomyślnie przyjęto {ilosc_towaru} szt. towaru: '{nazwa_towaru}'.")
             elif typ_operacji == "Wydanie":
@@ -35,18 +39,25 @@ if submit_button:
                 st.session_state["towary"] = nowy_stan
                 st.success(f"Pomyślnie wydano {ilosc_towaru} szt. towaru: '{nazwa_towaru}'.")
         except ValueError as e:
-            # Wyświetlenie błędów biznesowych z logiki magazynowej (wymóg 5)
             st.error(str(e))
 
-# Dodatkowa sekcja statystyk podsumowujących (wymóg 6)
+# Statystyki i całkowita wartość magazynu
 st.subheader("📊 Statystyki magazynowe")
-total_sztuk, unikalne = magazyn.pobierz_statystyki(st.session_state["towary"])
-col1, col2 = st.columns(2)
+total_sztuk, unikalne, calkowita_wartosc = magazyn.pobierz_statystyki(st.session_state["towary"])
+
+col1, col2, col3 = st.columns(3)
 with col1:
     st.metric("Suma wszystkich sztuk", f"{total_sztuk} szt.")
 with col2:
     st.metric("Unikalne asortymenty", f"{unikalne} pozycji")
+with col3:
+    st.metric("Łączna wartość magazynu", f"{calkowita_wartosc:,.2f} zł")
 
-# Prezentacja aktualnego stanu magazynowego
+# Prezentacja aktualnego stanu magazynowego z kolumną ceny
 st.subheader("📋 Aktualny stan asortymentu")
-st.dataframe(st.session_state["towary"], use_container_width=True)
+df_wyswietlany = st.session_state["towary"].copy()
+if not df_wyswietlany.empty:
+    # Dodanie pomocniczej kolumny na łączną wartość danej pozycji
+    df_wyswietlany["wartość łącznie"] = (df_wyswietlany["liczba"] * df_wyswietlany["cena"]).round(2)
+
+st.dataframe(df_wyswietlany, use_container_width=True)
