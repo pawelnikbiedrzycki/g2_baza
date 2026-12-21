@@ -3,8 +3,7 @@ import random
 
 def generuj_towary(seed=42):
     """
-    Generuje początkową listę 8 przykładowych towarów dla magazynu części samochodowych.
-    Używa seedu dla powtarzalności wyników.
+    Generuje początkową listę 8 przykładowych towarów z losowymi ilościami i cenami jednostkowymi.
     """
     rnd = random.Random(seed)
     nazwy_towarow = [
@@ -18,17 +17,19 @@ def generuj_towary(seed=42):
         "Akumulatory"
     ]
     
-    # Losujemy początkowy stan dla każdego towaru (od 5 do 50 sztuk)
     dane = []
     for towar in nazwy_towarow:
         ilosc = rnd.randint(5, 50)
-        dane.append({"nazwa": towar, "liczba": ilosc})
+        # Losowa cena od 10 do 350 zł, zaokrąglona do 2 miejsc po przecinku
+        cena = round(rnd.uniform(10.0, 350.0), 2)
+        dane.append({"nazwa": towar, "liczba": ilosc, "cena": cena})
         
     return pd.DataFrame(dane)
 
-def przyjecie(df, nazwa, n):
+def przyjecie(df, nazwa, n, cena=None):
     """
     Przyjmuje towar do magazynu. Zwraca nową kopię DataFrame.
+    Jeśli towar istnieje, opcjonalnie aktualizuje jego cenę. Jeśli jest nowy, cena jest wymagana.
     """
     if n <= 0:
         raise ValueError("Ilość przyjmowanego towaru musi być większa od zera.")
@@ -36,17 +37,18 @@ def przyjecie(df, nazwa, n):
     df_kopia = df.copy()
     nazwa_szukana = nazwa.strip()
     
-    # Sprawdzamy czy towar już istnieje w bazie (ignorując wielkość liter)
     maska = df_kopia["nazwa"].str.lower() == nazwa_szukana.lower()
     
     if maska.any():
-        # Aktualizujemy istniejący towar
         indeks = df_kopia[maska].index[0]
         obecna_ilosc = df_kopia.at[indeks, "liczba"]
         df_kopia.at[indeks, "liczba"] = obecna_ilosc + n
+        if cena is not None and cena > 0:
+            df_kopia.at[indeks, "cena"] = cena
     else:
-        # Dodajemy nowy wiersz za pomocą pd.concat zgodnie z wymaganiami
-        nowy_wiersz = pd.DataFrame([{"nazwa": nazwa_szukana, "liczba": n}])
+        if cena is None or cena <= 0:
+            raise ValueError("Dla nowego towaru należy podać poprawną cenę jednostkową.")
+        nowy_wiersz = pd.DataFrame([{"nazwa": nazwa_szukana, "liczba": n, "cena": round(cena, 2)}])
         df_kopia = pd.concat([df_kopia, nowy_wiersz], ignore_index=True)
         
     return df_kopia
@@ -54,7 +56,7 @@ def przyjecie(df, nazwa, n):
 def wydanie(df, nazwa, n):
     """
     Wydaje towar z magazynu. Zwraca nową kopię DataFrame.
-    Zgłasza ValueError w przypadku braku towaru lub zbyt małej ilości.
+    Jeśli stan towaru po wydaniu wynosi 0, towar jest usuwany z listy.
     """
     if n <= 0:
         raise ValueError("Ilość wydawanego towaru musi być większa od zera.")
@@ -73,14 +75,20 @@ def wydanie(df, nazwa, n):
     if obecna_ilosc < n:
         raise ValueError(f"Błąd: Niewystarczająca ilość towaru '{nazwa_szukana}' w magazynie. Dostępne: {obecna_ilosc}, żądane: {n}.")
         
-    df_kopia.at[indeks, "liczba"] = obecna_ilosc - n
+    nowa_ilosc = obecna_ilosc - n
+    if nowa_ilosc == 0:
+        # Usuwamy wiersz, jeśli ilość spadła do 0
+        df_kopia = df_kopia.drop(indeks).reset_index(drop=True)
+    else:
+        df_kopia.at[indeks, "liczba"] = nowa_ilosc
+        
     return df_kopia
 
 def pobierz_statystyki(df):
     """
-    Dodatkowa funkcja analityczna (wymóg 6):
-    Oblicza sumaryczną liczbę wszystkich sztuk oraz liczbę unikalnych pozycji w magazynie.
+    Oblicza sumę sztuk, liczbę unikalnych pozycji oraz całkowitą wartość finansową magazynu.
     """
     total_sztuk = int(df["liczba"].sum())
     unikalne_pozycje = int(df["nazwa"].nunique())
-    return total_sztuk, unikalne_pozycje
+    calkowita_wartosc = round(float((df["liczba"] * df["cena"]).sum()), 2)
+    return total_sztuk, unikalne_pozycje, calkowita_wartosc
