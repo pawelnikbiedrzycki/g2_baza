@@ -18,8 +18,11 @@ with st.form(key="formularz_operacji"):
     nazwa_towaru = st.text_input("Nazwa towaru:", placeholder="np. Filtry oleju").strip()
     ilosc_towaru = st.number_input("Ilość (sztuki):", min_value=1, value=1, step=1)
     
-    st.write("*Opcjonalne / Wymagane tylko dla nowego towaru przy przyjęciu:*")
-    cena_towaru = st.number_input("Cena jednostkowa (zł):", min_value=0.0, value=0.0, step=0.50, format="%.2f")
+    # Warunkowe wyświetlanie ceny jednostkowej - tylko dla Przyjęcia
+    cena_towaru = 0.0
+    if typ_operacji == "Przyjęcie":
+        st.write("*Opcjonalne / Wymagane tylko dla nowego towaru przy przyjęciu:*")
+        cena_towaru = st.number_input("Cena jednostkowa (zł):", min_value=0.0, value=0.0, step=0.50, format="%.2f")
     
     submit_button = st.form_submit_button(label="Zatwierdź")
 
